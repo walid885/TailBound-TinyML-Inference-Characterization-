@@ -7,6 +7,7 @@ extern "C" {
 #endif
 
 int inference_init(void);                 /* build interpreter, allocate tensors, load the fixed input; 0 = ok */
+void load_input(void);                    /* copy the fixed input into the input tensor (Invoke may overwrite it) */
 int run_inference(void);                  /* one Invoke(); 0 = ok */
 int output_matches_reference(void);       /* 1 if the output tensor equals g_expected from the host */
 unsigned inference_arena_used_bytes(void);

@@ -117,6 +117,13 @@ static bool run_timer_job_on_core(bool start, int core)
 }
 
 // ---------------- inference ----------------
+// TFLM may reuse the input tensor's memory for intermediate tensors, so the input is not preserved
+// by Invoke(). It is restored before every inference, outside the timed region.
+static void load_input()
+{
+    memcpy(s_interp->input(0)->data.int8, g_input, g_input_len);
+}
+
 static bool output_matches_reference()
 {
     TfLiteTensor *out = s_interp->output(0);
@@ -142,10 +149,14 @@ static bool run_config(const char *tag, int isr_core)
     g_isr_enabled = (isr_core >= 0);
 
     int failures = 0;
-    for (int i = 0; i < BENCH_N_WARMUP; i++) failures += (s_interp->Invoke() != kTfLiteOk);
+    for (int i = 0; i < BENCH_N_WARMUP; i++) {
+        load_input();
+        failures += (s_interp->Invoke() != kTfLiteOk);
+    }
 
     const uint32_t isr_before = g_isr_count;
     for (int i = 0; i < BENCH_N_RUNS; i++) {
+        load_input();                             // not timed
         uint32_t t0 = esp_cpu_get_cycle_count();
         TfLiteStatus st = s_interp->Invoke();
         uint32_t t1 = esp_cpu_get_cycle_count();
@@ -198,7 +209,7 @@ static void bench_task(void *)
         printf("# ERROR: input is %u bytes, header has %u\n", (unsigned)in->bytes, g_input_len);
         vTaskDelete(nullptr);
     }
-    memcpy(in->data.int8, g_input, g_input_len);   // same input for every run
+    load_input();
 
     printf("# ESP32 @ %" PRIu32 " MHz, inference on core %d, arena used %u of %u bytes, "
            "runs=%d warmup=%d isr=%d Hz x %d B memcpy\n",

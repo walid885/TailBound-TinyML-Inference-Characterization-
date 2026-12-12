@@ -40,9 +40,16 @@ extern "C" int inference_init(void)
 
     TfLiteTensor *in = interp.input(0);
     if (in->bytes != g_input_len) return -4;
-    memcpy(in->data.int8, g_input, g_input_len);   // same input for every run
     s_interp = &interp;
+    load_input();
     return 0;
+}
+
+// TFLM may reuse the input tensor's memory for intermediate tensors, so the input is not preserved
+// by Invoke(). bench_stm32.c restores it before every inference, outside the timed region.
+extern "C" void load_input(void)
+{
+    memcpy(s_interp->input(0)->data.int8, g_input, g_input_len);
 }
 
 extern "C" int run_inference(void)

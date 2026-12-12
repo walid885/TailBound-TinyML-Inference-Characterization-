@@ -73,10 +73,14 @@ static int run_config(const char *tag, int with_isr)
     }
 
     int failures = 0;
-    for (int i = 0; i < BENCH_N_WARMUP; i++) failures += (run_inference() != 0);
+    for (int i = 0; i < BENCH_N_WARMUP; i++) {
+        load_input();
+        failures += (run_inference() != 0);
+    }
 
     const uint32_t isr_before = g_isr_count;
     for (int i = 0; i < BENCH_N_RUNS; i++) {
+        load_input();                     /* not timed */
         uint32_t t0 = DWT->CYCCNT;
         int st = run_inference();
         uint32_t t1 = DWT->CYCCNT;
@@ -119,6 +123,7 @@ void bench_all(void)
            (unsigned)BENCH_ARENA_BYTES, BENCH_N_RUNS, BENCH_N_WARMUP, BENCH_ISR_HZ,
            BENCH_ISR_COPY_BYTES, (unsigned long)htim2.Init.Prescaler, (unsigned long)htim2.Init.Period);
     printf("# model sha256 %s\r\n", inference_model_sha256());
+    load_input();
     if (run_inference() != 0) {
         printf("# ERROR: first inference failed\r\n# done\r\n");
         return;
