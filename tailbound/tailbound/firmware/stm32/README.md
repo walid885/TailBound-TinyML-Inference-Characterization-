@@ -19,7 +19,8 @@ Firmware package: STM32Cube_FW_F4 **V1.28.3** (already in `~/STM32Cube/Repositor
    - System Core → SYS → Debug: **Serial Wire**
    - Connectivity → **USART2** → Mode **Asynchronous**, 115200 8N1 (pins PA2 = TX, PA3 = RX)
    - Timers → **TIM2** → Clock Source **Internal Clock**; Parameter Settings: Prescaler **83**, Counter Period **99**;
-     NVIC Settings: **TIM2 global interrupt** enabled  (84 MHz / 84 / 100 = 10 kHz, used only by S2)
+     NVIC Settings: **TIM2 global interrupt** enabled  (84 MHz / 84 / 100 = 10 kHz; `bench_stm32.c`
+     reprograms the rate at run time for S2 and the S2r<hz> sweep)
    - System Core → SYS → Timebase Source: keep **SysTick** (a TIM timebase would clash with the TIM2 callback)
 3. **Clock Configuration**: input 8 MHz, PLL Source **HSE**, System Clock Mux **PLLCLK**, HCLK **168 MHz**
    (CubeMX solves PLLM 8 / PLLN 336 / PLLP 2; APB1 /4 = 42 MHz, APB2 /2 = 84 MHz).

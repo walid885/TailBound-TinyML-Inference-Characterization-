@@ -72,3 +72,13 @@ extern "C" const char *inference_model_sha256(void)
 {
     return g_model_sha256;
 }
+
+extern "C" void print_output(void)
+{
+    const TfLiteTensor *out = s_interp->output(0);
+    printf("# output:  ");
+    for (size_t i = 0; i < out->bytes; i++) printf(" %d", out->data.int8[i]);
+    printf("\r\n# expected:");
+    for (unsigned i = 0; i < g_expected_len; i++) printf(" %d", g_expected[i]);
+    printf("\r\n");
+}

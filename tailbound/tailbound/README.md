@@ -37,9 +37,16 @@ output against the host reference after every configuration.
 | E1 | ESP32, inference on core 1, no timer interrupt | baseline |
 | E2 | ESP32, + 10 kHz ISR (256 B copy) on core 1, the inference core | interrupt interference |
 | E3 | ESP32, the same ISR moved to core 0 | core isolation as mitigation |
+| S2r<hz> / E2r<hz> | Step-2 set-up (ISR on the inference core) at 1, 2, 5, 10, 20 kHz, both boards | whether the cost is linear in interrupts per inference |
 
 S1/E1 and S2/E2 are the same experiment on both boards; step 3 uses what each architecture offers
 (a flash cache to switch off on the STM32, a second core on the ESP32).
+
+**Rate sweep and response-time model.** If each interrupt costs a fixed time *c*, an inference that
+takes *C0* alone takes *R = C0 + ⌈R·f⌉·c* under a periodic interrupt at rate *f* (classic response-time
+analysis). `host/analyze.py` fits *c* from the sweep, reports how well the model explains the means,
+and checks whether the model's bound (built from the baseline observed maximum) stays above every
+observed maximum. That bound is derived from measurements, not a WCET.
 
 ## Results
 <!-- paste host/results.md here, then the two figures -->

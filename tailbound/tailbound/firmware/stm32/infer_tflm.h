@@ -10,6 +10,7 @@ int inference_init(void);                 /* build interpreter, allocate tensors
 void load_input(void);                    /* copy the fixed input into the input tensor (Invoke may overwrite it) */
 int run_inference(void);                  /* one Invoke(); 0 = ok */
 int output_matches_reference(void);       /* 1 if the output tensor equals g_expected from the host */
+void print_output(void);                  /* print output and expected vectors as '#' lines */
 unsigned inference_arena_used_bytes(void);
 const char *inference_model_sha256(void);   /* sha256 of the embedded .tflite, from make_headers.py */
 
