@@ -1,0 +1,5 @@
+Vendored from STM32Cube_FW_F4 V1.28.3 (ST), unmodified unless noted in firmware/stm32/README.md:
+- drivers/STM32F4xx_HAL_Driver (Inc: all headers; Src: only the modules the benchmark uses)
+- drivers/CMSIS (STM32F407 device headers, Cortex-M4 core headers)
+- app/system_stm32f4xx.c, startup_stm32f407vgtx.s, sysmem.c, STM32F407VGTX_FLASH.ld,
+  stm32f4xx_hal_conf.h: from Projects/STM32F4-Discovery/Templates

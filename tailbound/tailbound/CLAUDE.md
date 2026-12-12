@@ -20,17 +20,18 @@ flash with `st-flash` (v1.7.0) or `STM32_Programmer_CLI` (2.17.0, in the CubeIDE
 Only **one board is plugged in at a time**: the ESP32 appears as `/dev/ttyUSB0`, the ST-LINK as `/dev/ttyACM0`
 (`ESPPORT`, `TB_STM32_PORT` in `.claude/settings.local.json`). Before flashing, check which board is connected
 (`ls /dev/ttyUSB* /dev/ttyACM*`) and ask the user if it is not the expected one.
-No external interference source: both boards generate the same internal load (10 kHz timer ISR, 256-byte memcpy).
+No external interference source: both boards generate the same internal load (10 kHz timer ISR copying 256 B as
+64 volatile 32-bit words between RAM buffers; never `memcpy` - the C libraries differ per board).
 
 ## Layout
 - `firmware/esp32/` – ESP-IDF v5.2.2 project (esp-tflite-micro 1.4.4 + esp-nn 1.6.0, pinned in `dependencies.lock`) (`main/main.cc`; one boot runs E1, E2, E3)
-- **ESP32 firmware is frozen** at the build in `data/raw/esp32_sweep_s*.txt` (ELF `01beb0994`, commit `2f073c0`).
-  Any change, even a printf, moves the code layout and shifts latency (seen: 0.9 % on E1); after a change,
-  re-log every ESP32 configuration. `analyze.py` never pools builds and uses the newest one per board.
+- **Firmware builds are measurement constants.** Any change, even a printf, moves the code layout and can shift
+  latency (seen: 0.9 % on ESP32 E1); after a change, re-log every configuration of that board. `analyze.py` never pools builds and uses the newest one per board.
 - `firmware/common/` – set-up shared by both boards: `bench_config.h` (runs, arena, ISR rate/size, experiment matrix),
   `bench_interference.h` (the ISR workload). Change the set-up here only, never per board.
-- `firmware/stm32/` – STM32CubeMX-generated CMake project + `bench_stm32.c` (S1–S3), `infer_tflm.cc` (TFLM glue),
-  `tflm/` (vendored TFLite Micro + CMSIS-NN)
+- `firmware/stm32/` – hand-written CMake project on STM32Cube_FW_F4 V1.28.3 (no CubeMX): `bench_stm32.c`
+  (S1–S3 + sweep), `infer_tflm.cc` (TFLM glue), `app/` (clock, TIM2, printf→SWO), `drivers/` (ST HAL, vendored),
+  `tflm/` (TFLite Micro + CMSIS-NN, vendored). Output goes over **SWO** (`st-trace`), not the ST-LINK COM port.
 - `host/` – `make_headers.py`, `log_serial.py`, `analyze.py`
 - `data/raw/` – raw serial logs. **Immutable.**
 - `results/` – generated table and plots. Regenerate, never hand-edit.
@@ -43,13 +44,17 @@ No external interference source: both boards generate the same internal load (10
 - ESP32 flash: `cd firmware/esp32 && idf.py flash`
 - ESP32 log (non-interactive – never use `idf.py monitor`, it blocks):
   `.venv/bin/python host/log_serial.py --port $ESPPORT --reset-esp --out data/raw/esp32_s1.txt --note "E1-E3 one boot"`
-- STM32 build/flash: see `firmware/stm32/README.md` (PATH must start with `$TB_ARM_GCC_BIN`)
+- STM32 build: `cmake -S firmware/stm32 -B firmware/stm32/build -G Ninja && cmake --build firmware/stm32/build`
+  (needs `TB_ARM_GCC_BIN` exported)
+- STM32 flash: `st-flash --reset write firmware/stm32/build/tailbound_stm32.bin 0x08000000`
+- STM32 log (SWO): `.venv/bin/python host/log_serial.py --st-trace --firmware firmware/stm32/build/tailbound_stm32.bin --timeout 1500 --out data/raw/stm32_s1.txt --note "..."`
 - Analysis: `.venv/bin/python host/analyze.py data/raw --out-dir results --deadline-ms 50`
 
 ## Rules (do not break these)
 1. **Never edit, rename or delete anything in `data/raw/`.** New runs get new file names (`_s2`, `_s3`).
-2. **Never edit `.ioc` files.** STM32 configuration changes are done by the user in STM32CubeMX;
-   tell them exactly what to change. In CubeMX-generated files, only write inside `USER CODE BEGIN/END`.
+2. **Do not edit vendored ST/TFLM code** (`firmware/stm32/drivers/`, `firmware/stm32/tflm/`, ST template files
+   in `firmware/stm32/app/` other than `main.c`, `stm32f4xx_it.c`, `stm32f4xx_hal_msp.c`). The STM32 project is
+   hand-written CMake (no CubeMX, no `.ioc`); list any change to a vendored file in `firmware/stm32/README.md`.
 3. Only the inference call is inside the timed region. Nothing is printed inside the measured loop.
 4. One factor changes per experiment; clock, model, input and build flags stay fixed per board.
 5. Say **"observed maximum"**, never "WCET". Report n. Do not overstate results.

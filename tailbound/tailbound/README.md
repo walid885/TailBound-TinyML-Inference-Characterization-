@@ -25,7 +25,12 @@ so serial traffic is never inside a measured run.
 
 Both boards use the same set-up, defined once in `firmware/common/` (run counts, 64 KB arena, and the
 interference load): a **10 kHz timer interrupt that copies 256 bytes** (a stand-in for driver work),
-TIM2 on the STM32, a GPTimer on the ESP32. No external interference source is used. One boot runs all
+TIM2 on the STM32, a GPTimer on the ESP32. The copy is an explicit loop of 64 volatile 32-bit loads and
+stores between RAM buffers, not `memcpy`: the boards' C libraries implement `memcpy` differently (ESP32 ROM:
+word-wise; STM32 newlib-nano: byte-wise), which would make the "same" interrupt different work. The
+disassembly of both ISRs shows 64 word loads and 64 word stores from internal RAM. What still differs is
+real platform behaviour: interrupt entry/exit (Cortex-M vs Xtensa) and the vendor driver path
+(ST HAL vs ESP-IDF GPTimer). No external interference source is used. One boot runs all
 three configurations of a board; each log reports the interrupt rate actually observed and checks the
 output against the host reference after every configuration.
 
@@ -84,5 +89,6 @@ sensor-processing task set.
 2. `.venv/bin/python host/make_headers.py host/kws_ref_model.tflite` → copy `model_data.h`, `input_data.h` into `firmware/esp32/main/` and `firmware/stm32/`
 3. ESP32 (ESP-IDF v5.2.2): `cd firmware/esp32 && idf.py build flash`, then
    `.venv/bin/python host/log_serial.py --port /dev/ttyUSB0 --reset-esp --out data/raw/esp32_s1.txt` (one boot = E1, E2, E3)
-4. STM32: `firmware/stm32/README.md` (CubeMX settings, build, flash), then log the ST-LINK serial port the same way
+4. STM32 (no CubeMX; ARM GCC + CMake + stlink tools): build, flash and log as in `firmware/stm32/README.md`
+   (output over SWO with `st-trace`; one boot = S1, S2, S3 and the S2r<hz> sweep)
 5. `.venv/bin/python host/analyze.py data/raw --out-dir results --deadline-ms 50`

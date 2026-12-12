@@ -5,7 +5,7 @@
  *
  * One boot runs all configurations, 1000 measured inferences each:
  *   S1       baseline: ART accelerator on (prefetch + I-cache + D-cache), no timer interrupt
- *   S2       + 10 kHz TIM2 interrupt doing the shared 256-byte memcpy   (= ESP32 E2)
+ *   S2       + 10 kHz TIM2 interrupt doing the shared 256-byte word copy   (= ESP32 E2)
  *   S3       ART accelerator off, no timer interrupt -> every flash access pays the 5 wait states
  *   S2r<hz>  rate sweep: S2 at every rate of BENCH_SWEEP_HZ (1, 2, 5, 10, 20 kHz)   (= ESP32 E2r<hz>)
  * S1 -> S2 isolates interrupt interference; S1 -> S3 isolates the flash cache; the sweep tests whether
@@ -143,12 +143,13 @@ void bench_all(void)
 {
     dwt_init();
     art_on();
+    bench_interference_init();
     if (inference_init() != 0) {
         printf("# ERROR: inference_init failed (missing op or arena too small)\r\n# done\r\n");
         return;
     }
     printf("# STM32F407 @ %lu Hz, arena used %u of %u bytes, runs=%d warmup=%d "
-           "isr=%d Hz x %d B memcpy (TIM2 clock %lu Hz)\r\n",
+           "isr=%d Hz x %d B word copy (TIM2 clock %lu Hz)\r\n",
            (unsigned long)HAL_RCC_GetSysClockFreq(), inference_arena_used_bytes(),
            (unsigned)BENCH_ARENA_BYTES, BENCH_N_RUNS, BENCH_N_WARMUP, BENCH_ISR_HZ,
            BENCH_ISR_COPY_BYTES, (unsigned long)tim2_clock_hz());

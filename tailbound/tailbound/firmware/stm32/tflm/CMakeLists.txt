@@ -22,8 +22,10 @@ target_include_directories(tflm SYSTEM PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/ruy
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/kissfft
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cmsis_nn
-    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cmsis_nn/Include
-    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cmsis/CMSIS/Core/Include)
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cmsis_nn/Include)
+# TFLM's partial CMSIS core copy: for the library's own sources only, so it never shadows the
+# complete CMSIS core headers the application gets from the STM32Cube package.
+target_include_directories(tflm SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cmsis/CMSIS/Core/Include)
 
 # Same defines as tflite-micro's Makefile (default BUILD_TYPE) for
 # TARGET=cortex_m_generic TARGET_ARCH=cortex-m4+fp OPTIMIZED_KERNEL_DIR=cmsis_nn, commit in VERSION.txt.

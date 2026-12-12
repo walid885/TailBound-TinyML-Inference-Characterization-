@@ -22,8 +22,8 @@ cost per interrupt, a - C0_mean a fixed offset the constant-cost model does not 
 bound uses the baseline observed maximum and the largest per-rate cost: a bound derived from
 measurements, not a WCET.
 
-Firmware builds: a log's build is the ELF SHA-256 from the ESP-IDF boot banner, or, if absent, the
-commit in the log_serial header. Per board, the main tables and plots use only the newest build
+Firmware builds: a log's build is the ELF SHA-256 from the ESP-IDF boot banner, or the flashed
+binary's SHA-256 recorded by log_serial --firmware (STM32), or, if neither, the header's commit. Per board, the main tables and plots use only the newest build
 (one build per board, CLAUDE.md rule 4). Older builds are summarised in a separate table: a different
 code layout alone can shift latency, so builds are never pooled.
 """
@@ -51,6 +51,7 @@ ap.add_argument("logs", nargs="+")
 ap.add_argument("--deadline-ms", type=float, default=None,
                 help="deadline per inference, to count misses")
 ap.add_argument("--out-dir", default=".", help="where results.md and the plots are written")
+ap.add_argument("--model", help=".tflite model: counts MACs per inference for the cross-board table")
 args = ap.parse_args()
 os.makedirs(args.out_dir, exist_ok=True)
 OUT = lambda name: os.path.join(args.out_dir, name)
@@ -72,6 +73,9 @@ for path in paths:
             h = re.match(r"# log_serial: (\S+) .*commit=(\S+)", line)
             if h:
                 stamp, commit = h.group(1), h.group(2)
+                fw = re.search(r"firmware=([0-9a-f]+)", line)
+                if fw:
+                    build = "bin " + fw.group(1)
             e = re.search(r"ELF file SHA256:\s*([0-9a-f]+)", line)
             if e:
                 build = "elf " + e.group(1)
@@ -157,6 +161,7 @@ md += ["", "Builds are never pooled: the same inference code at a different code
 
 # ---- step 4: interrupt-rate sweep -------------------------------------------------------------
 sweep_boards = []
+sweep_fit = {}                                # board -> fitted sweep numbers, for the comparison
 for board in ["S", "E"]:
     base = f"{board}1"
     pts = sorted((sweep_hz(k), k) for k in us if k[0] == board and sweep_hz(k))
@@ -214,6 +219,90 @@ for board in ["S", "E"]:
     md += ["", f"Model bound: R = C0 + ceil(R·f)·c with C0 = {base} observed max and c = largest "
                f"per-rate cost ({c_bound:.3f} µs). Derived from these measurements: not a WCET."]
     sweep_boards.append((name, f, r_mean, r_max, bound, c0_mean, c_fit, a_fit))
+    sweep_fit[board] = dict(c_fit=c_fit, offset=a_fit - c0_mean, c_min=float(c_rate.min()),
+                            c_max=float(c_rate.max()), r2=r2,
+                            ovh20=(r_mean[-1] / c0_mean - 1) * 100 if f[-1] == 20000 else None)
+
+
+# ---- cross-board comparison --------------------------------------------------------------------
+def count_macs(path):
+    """Multiply-accumulates of one inference: CONV_2D, DEPTHWISE_CONV_2D, FULLY_CONNECTED."""
+    try:
+        from ai_edge_litert.interpreter import Interpreter
+    except ImportError:
+        import tensorflow as tf
+        Interpreter = tf.lite.Interpreter
+    it = Interpreter(model_path=path)
+    it.allocate_tensors()
+    t = {d["index"]: d for d in it.get_tensor_details()}
+    macs = 0
+    for op in it._get_ops_details():
+        out = t[op["outputs"][0]]["shape"]
+        w = t[op["inputs"][1]]["shape"] if len(op["inputs"]) > 1 else None
+        if op["op_name"] == "CONV_2D":
+            macs += int(np.prod(out)) * int(w[1] * w[2] * w[3])
+        elif op["op_name"] == "DEPTHWISE_CONV_2D":
+            macs += int(np.prod(out)) * int(w[1] * w[2])
+        elif op["op_name"] == "FULLY_CONNECTED":
+            macs += int(w[0] * w[1]) * int(out[0])
+    return macs
+
+
+if "S1" in us and "E1" in us:
+    macs = count_macs(args.model) if args.model else None
+    mhz = {b: CLOCK_HZ[b] / 1e6 for b in "SE"}
+
+    def ms(tag, fn=np.mean):
+        return fn(us[tag]) / 1e3 if tag in us else None
+
+    def ovh(tag, base):
+        return (us[tag].mean() / us[base].mean() - 1) * 100 if tag in us and base in us else None
+
+    def fmt(v, spec):
+        return "–" if v is None else format(v, spec)
+
+    rows = [
+        ("Core, clock", "Cortex-M4F, 168 MHz", "Xtensa LX6 (core 1 of 2), 240 MHz"),
+        ("Baseline mean latency (ms)", fmt(ms("S1"), ".3f"), fmt(ms("E1"), ".3f")),
+        ("Baseline observed max (ms)", fmt(ms("S1", np.max), ".3f"), fmt(ms("E1", np.max), ".3f")),
+        ("Baseline max/mean", fmt(us["S1"].max() / us["S1"].mean(), ".4f"),
+         fmt(us["E1"].max() / us["E1"].mean(), ".4f")),
+        ("Cycles per inference (mean, millions)", fmt(us["S1"].mean() * mhz["S"] / 1e6, ".3f"),
+         fmt(us["E1"].mean() * mhz["E"] / 1e6, ".3f")),
+    ]
+    if macs:
+        rows.append((f"MACs per cycle ({macs / 1e6:.3f} M MACs per inference)",
+                     fmt(macs / (us["S1"].mean() * mhz["S"]), ".3f"),
+                     fmt(macs / (us["E1"].mean() * mhz["E"]), ".3f")))
+    rows += [
+        ("10 kHz ISR on the inference core: mean overhead (%)", fmt(ovh("S2", "S1"), ".2f"),
+         fmt(ovh("E2", "E1"), ".2f")),
+    ]
+    sf = {b: sweep_fit.get(b) for b in "SE"}
+    if sf["S"] or sf["E"]:
+        g = lambda b, k, spec, scale=1.0: fmt(sf[b][k] * scale if sf[b] and sf[b][k] is not None else None, spec)
+        rows += [
+            ("Sweep: marginal cost per interrupt (µs)", g("S", "c_fit", ".3f"), g("E", "c_fit", ".3f")),
+            ("Sweep: marginal cost per interrupt (cycles)", g("S", "c_fit", ".0f", mhz["S"]),
+             g("E", "c_fit", ".0f", mhz["E"])),
+            ("Sweep: fixed offset with the ISR active (ms)", g("S", "offset", ".3f", 1e-3),
+             g("E", "offset", ".3f", 1e-3)),
+            ("Sweep: implied cost per interrupt, min-max over rates (µs)",
+             f"{g('S', 'c_min', '.2f')}–{g('S', 'c_max', '.2f')}",
+             f"{g('E', 'c_min', '.2f')}–{g('E', 'c_max', '.2f')}"),
+            ("Sweep: 20 kHz mean overhead (%)", g("S", "ovh20", ".2f"), g("E", "ovh20", ".2f")),
+        ]
+    rows += [
+        ("Step 3 (board-specific): mean change vs baseline (%)",
+         f"{fmt(ovh('S3', 'S1'), '+.2f')} (ART flash cache off)",
+         f"{fmt(ovh('E3', 'E1'), '+.2f')} (ISR moved to the other core)"),
+    ]
+    md += ["", "### Cross-board comparison (same model, runtime, input and interrupt load)", "",
+           "| | STM32F407 | ESP32 |", "|---|---|---|"]
+    md += [f"| {a} | {b} | {c} |" for a, b, c in rows]
+    md += ["", "Latency ratio ESP32/STM32 at baseline: "
+           f"{us['E1'].mean() / us['S1'].mean():.3f}; cycles ratio: "
+           f"{(us['E1'].mean() * mhz['E']) / (us['S1'].mean() * mhz['S']):.3f}."]
 
 open(OUT("results.md"), "w").write("\n".join(md) + "\n")
 print("\n".join(md))

@@ -3,7 +3,7 @@
 //
 // One boot runs all configurations, 1000 measured inferences each, inference always on core 1:
 //   E1        baseline: no timer interrupt
-//   E2        + 10 kHz GPTimer interrupt on core 1 (same core as the inference), 256-byte memcpy each
+//   E2        + 10 kHz GPTimer interrupt on core 1 (same core as the inference), 256-byte word copy each
 //   E3        the same interrupt moved to core 0 (core isolation as mitigation)
 //   E2r<hz>   rate sweep: E2 at every rate of BENCH_SWEEP_HZ (1, 2, 5, 10, 20 kHz)
 // E1 -> E2 isolates interrupt interference; E2 -> E3 isolates core isolation; the sweep tests whether
@@ -188,6 +188,7 @@ static bool run_config(const char *tag, int isr_core, uint32_t isr_hz = BENCH_IS
 
 static void bench_task(void *)
 {
+    bench_interference_init();
     const tflite::Model *model = tflite::GetModel(g_model);
     if (model->version() != TFLITE_SCHEMA_VERSION) {
         printf("# ERROR: model schema %" PRIu32 " != %d\n", model->version(), TFLITE_SCHEMA_VERSION);
@@ -215,7 +216,7 @@ static void bench_task(void *)
     load_input();
 
     printf("# ESP32 @ %" PRIu32 " MHz, inference on core %d, arena used %u of %u bytes, "
-           "runs=%d warmup=%d isr=%d Hz x %d B memcpy\n",
+           "runs=%d warmup=%d isr=%d Hz x %d B word copy\n",
            esp_rom_get_cpu_ticks_per_us(), esp_cpu_get_core_id(), (unsigned)interp.arena_used_bytes(),
            (unsigned)sizeof tensor_arena, BENCH_N_RUNS, BENCH_N_WARMUP, BENCH_ISR_HZ,
            BENCH_ISR_COPY_BYTES);

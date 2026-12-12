@@ -25,7 +25,8 @@
 #define BENCH_ARENA_BYTES     (64 * 1024)   /* TFLM tensor arena, same on both boards */
 
 #define BENCH_ISR_HZ          10000         /* interference interrupt rate (period 100 us) */
-#define BENCH_ISR_COPY_BYTES  256           /* work done in each interrupt: one memcpy of this size */
+#define BENCH_ISR_COPY_BYTES  256           /* work in each interrupt: copy this many bytes as 32-bit
+                                               words between RAM buffers (bench_interference.h) */
 
 /* Step 4: interrupt rates of the sweep (Hz). Each must divide 1 MHz (both timers tick at 1 MHz). */
 #define BENCH_SWEEP_HZ        {1000, 2000, 5000, 10000, 20000}
