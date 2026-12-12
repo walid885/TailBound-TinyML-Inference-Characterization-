@@ -24,6 +24,9 @@ No external interference source: both boards generate the same internal load (10
 
 ## Layout
 - `firmware/esp32/` – ESP-IDF v5.2.2 project (esp-tflite-micro 1.4.4 + esp-nn 1.6.0, pinned in `dependencies.lock`) (`main/main.cc`; one boot runs E1, E2, E3)
+- **ESP32 firmware is frozen** at the build in `data/raw/esp32_sweep_s*.txt` (ELF `01beb0994`, commit `2f073c0`).
+  Any change, even a printf, moves the code layout and shifts latency (seen: 0.9 % on E1); after a change,
+  re-log every ESP32 configuration. `analyze.py` never pools builds and uses the newest one per board.
 - `firmware/common/` – set-up shared by both boards: `bench_config.h` (runs, arena, ISR rate/size, experiment matrix),
   `bench_interference.h` (the ISR workload). Change the set-up here only, never per board.
 - `firmware/stm32/` – STM32CubeMX-generated CMake project + `bench_stm32.c` (S1–S3), `infer_tflm.cc` (TFLM glue),

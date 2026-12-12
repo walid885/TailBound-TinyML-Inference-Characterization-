@@ -15,10 +15,17 @@ latency_sweep.png.
 
 Sweep model (response-time analysis with one periodic interrupt of period T = 1/f and cost c):
     R = C0 + ceil(R / T) * c
-C0 = baseline latency (E1/S1). The per-interrupt cost c is fitted from the sweep means
-(R_mean - C0_mean = c * f * R_mean, least squares through the origin). The model bound uses the
-baseline observed maximum and the largest per-rate cost: a bound derived from measurements,
-not a WCET.
+C0 = baseline latency (E1/S1). Per rate, the implied cost per interrupt is
+(R_mean - C0_mean) / (f * R_mean); if the model holds it is the same at every rate. A straight line
+R_mean = a + c * (interrupts per inference) is also fitted with a free intercept: c is the marginal
+cost per interrupt, a - C0_mean a fixed offset the constant-cost model does not explain. The model
+bound uses the baseline observed maximum and the largest per-rate cost: a bound derived from
+measurements, not a WCET.
+
+Firmware builds: a log's build is the ELF SHA-256 from the ESP-IDF boot banner, or, if absent, the
+commit in the log_serial header. Per board, the main tables and plots use only the newest build
+(one build per board, CLAUDE.md rule 4). Older builds are summarised in a separate table: a different
+code layout alone can shift latency, so builds are never pooled.
 """
 import argparse
 import glob
@@ -55,15 +62,38 @@ for a in args.logs:
     else:
         paths += sorted(glob.glob(a)) or [a]
 
-data = defaultdict(list)
+# per log: board, firmware build, time, samples
+logs = []
 for path in paths:
+    board, build, stamp, samples = None, None, "", defaultdict(list)
     with open(path, errors="ignore") as f:
         for line in f:
+            line = re.sub(r"\x1b\[[0-9;]*m", "", line).strip()
+            h = re.match(r"# log_serial: (\S+) .*commit=(\S+)", line)
+            if h:
+                stamp, commit = h.group(1), h.group(2)
+            e = re.search(r"ELF file SHA256:\s*([0-9a-f]+)", line)
+            if e:
+                build = "elf " + e.group(1)
             # only "S<n>,<cycles>" / "E<n>,<cycles>" / "E2r<hz>,<cycles>" samples;
             # skips '#' info and boot-ROM text
-            m = re.fullmatch(r"([ES]\d+(?:r\d+)?),(\d+)", line.strip())
+            m = re.fullmatch(r"([ES]\d+(?:r\d+)?),(\d+)", line)
             if m:
-                data[m.group(1)].append(int(m.group(2)))
+                samples[m.group(1)].append(int(m.group(2)))
+                board = m.group(1)[0]
+    if board:
+        logs.append(dict(path=path, board=board, build=build or f"commit {commit}", stamp=stamp,
+                         samples=samples))
+
+newest = {}                                   # board -> build of its most recent log
+for lg in sorted(logs, key=lambda lg: lg["stamp"]):
+    newest[lg["board"]] = lg["build"]
+
+data = defaultdict(list)
+for lg in logs:
+    if lg["build"] == newest[lg["board"]]:
+        for tag, v in lg["samples"].items():
+            data[tag] += v
 
 def sweep_hz(tag):
     m = re.fullmatch(r"[ES]2r(\d+)", tag)
@@ -107,6 +137,24 @@ for r in rows:
         cells.append(str(r[9]))
     md.append("| " + " | ".join(cells) + " |")
 
+# ---- firmware builds ---------------------------------------------------------------------------
+md += ["", "### Firmware builds", "",
+       "| Board | Build | Logs | In main tables | E1/S1 mean (ms) | E2/S2 mean (ms) | E3/S3 mean (ms) |",
+       "|---|---|---|---|---|---|---|"]
+builds = defaultdict(list)
+for lg in logs:
+    builds[(lg["board"], lg["build"])].append(lg)
+for (board, build), lgs in sorted(builds.items(), key=lambda kv: min(lg["stamp"] for lg in kv[1])):
+    def mean_ms(tag):
+        v = [x for lg in lgs for x in lg["samples"].get(tag, [])]
+        return f"{np.mean(v) / CLOCK_HZ[board]  * 1e3:.3f}" if v else "–"
+    names = ", ".join(os.path.basename(lg["path"]) for lg in lgs)
+    md.append(f"| {'STM32' if board == 'S' else 'ESP32'} | `{build}` | {names} | "
+              f"{'yes' if newest[board] == build else 'no'} | {mean_ms(board + '1')} | "
+              f"{mean_ms(board + '2')} | {mean_ms(board + '3')} |")
+md += ["", "Builds are never pooled: the same inference code at a different code layout can run at a "
+           "different speed."]
+
 # ---- step 4: interrupt-rate sweep -------------------------------------------------------------
 sweep_boards = []
 for board in ["S", "E"]:
@@ -120,8 +168,9 @@ for board in ["S", "E"]:
     r_max = np.array([us[k].max() for _, k in pts])
     n_isr = f * r_mean / 1e6                                         # interrupts per inference
     c_rate = (r_mean - c0_mean) / n_isr                              # per-interrupt cost, us
-    c_fit = float(np.sum(n_isr * (r_mean - c0_mean)) / np.sum(n_isr ** 2))
-    pred = c0_mean + c_fit * n_isr
+    c_fit, a_fit = np.polyfit(n_isr, r_mean, 1)                     # free intercept
+    c_fit, a_fit = float(c_fit), float(a_fit)
+    pred = a_fit + c_fit * n_isr
     ss_res = float(np.sum((r_mean - pred) ** 2))
     ss_tot = float(np.sum((r_mean - r_mean.mean()) ** 2))
     r2 = 1 - ss_res / ss_tot if ss_tot > 0 else float("nan")
@@ -140,7 +189,14 @@ for board in ["S", "E"]:
     name = "STM32F407" if board == "S" else "ESP32"
     md += ["", f"### Interrupt-rate sweep, {name} (interrupt on the inference core)", "",
            f"Baseline {base}: mean {c0_mean / 1e3:.3f} ms, observed max {c0_max / 1e3:.3f} ms. "
-           f"Fitted cost per interrupt c = {c_fit:.3f} µs (R² of the mean model = {r2:.4f}).", "",
+           f"Line fit over the sweep: marginal cost per interrupt c = {c_fit:.3f} µs, intercept "
+           f"{a_fit / 1e3:.3f} ms = baseline + {(a_fit - c0_mean) / 1e3:.3f} ms fixed offset "
+           f"(R² = {r2:.4f}).", "",
+           f"Constant-cost check: the implied cost per interrupt ranges from {c_rate.min():.3f} to "
+           f"{c_rate.max():.3f} µs across rates"
+           + (" - roughly constant, as the model assumes." if c_rate.max() < 1.1 * c_rate.min() else
+              " - not constant: the simple model R = C0 + ceil(R·f)·c with one fixed c does not hold "
+              "for this board."), "",
            "| Rate (kHz) | Runs | Interrupts / inference | Mean (ms) | Overhead vs baseline (%) "
            "| Cost per interrupt (µs) | Model mean (ms) | Observed max (ms) | Model bound (ms) "
            "| Bound ≥ observed max |",
@@ -157,7 +213,7 @@ for board in ["S", "E"]:
                    f"{us[board + '2r10000'].mean() / 1e3:.3f} ms."]
     md += ["", f"Model bound: R = C0 + ceil(R·f)·c with C0 = {base} observed max and c = largest "
                f"per-rate cost ({c_bound:.3f} µs). Derived from these measurements: not a WCET."]
-    sweep_boards.append((name, f, r_mean, r_max, bound, c0_mean, c_fit))
+    sweep_boards.append((name, f, r_mean, r_max, bound, c0_mean, c_fit, a_fit))
 
 open(OUT("results.md"), "w").write("\n".join(md) + "\n")
 print("\n".join(md))
@@ -204,12 +260,12 @@ written = ["results.md", "latency_ecdf.png", "latency_box.png"]
 
 if sweep_boards:
     fig, axes = plt.subplots(1, len(sweep_boards), figsize=(5.5 * len(sweep_boards), 4), squeeze=False)
-    for ax, (name, f, r_mean, r_max, bound, c0_mean, c_fit) in zip(axes[0], sweep_boards):
+    for ax, (name, f, r_mean, r_max, bound, c0_mean, c_fit, a_fit) in zip(axes[0], sweep_boards):
         fk = np.concatenate([[0.0], f]) / 1e3
-        ff = np.linspace(0, f.max(), 200)
-        # model mean: R = C0 / (1 - f*c), the fixed point of R = C0 + f*R*c
-        ax.plot(ff / 1e3, c0_mean / (1 - ff * c_fit / 1e6) / 1e3, c="0.5", lw=1,
-                label=f"model mean, c = {c_fit:.2f} µs/interrupt")
+        ff = np.linspace(f.min(), f.max(), 200)
+        # line fit in interrupts per inference, drawn over the rate: R = a / (1 - f*c)
+        ax.plot(ff / 1e3, a_fit / (1 - ff * c_fit / 1e6) / 1e3, c="0.5", lw=1,
+                label=f"line fit: c = {c_fit:.2f} µs/interrupt + {(a_fit - c0_mean) / 1e3:.3f} ms offset")
         ax.plot(fk, np.concatenate([[c0_mean], r_mean]) / 1e3, "o", label="measured mean")
         ax.plot(f / 1e3, r_max / 1e3, "^", label="observed max")
         ax.plot(f / 1e3, bound / 1e3, "_", ms=14, mew=2, c="k", label="model bound (not a WCET)")
