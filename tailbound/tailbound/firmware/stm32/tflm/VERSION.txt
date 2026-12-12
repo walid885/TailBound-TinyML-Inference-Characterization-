@@ -1,0 +1,7 @@
+TensorFlow Lite Micro source tree for STM32F407 (Cortex-M4F), vendored so the build works offline.
+Generated - do not edit. Regenerate with scripts/gen_tflm_stm32.sh.
+
+tflite-micro commit : dfa2fe57c3cb6bb3460dac5e3d001176349ae8f1 (2026-12-10)
+generator           : tensorflow/lite/micro/tools/project_generation/create_tflm_tree.py
+makefile options    : TARGET=cortex_m_generic OPTIMIZED_KERNEL_DIR=cmsis_nn TARGET_ARCH=cortex-m4+fp
+kernels             : CMSIS-NN (third_party/cmsis_nn) for int8 conv / depthwise / FC / pooling / softmax

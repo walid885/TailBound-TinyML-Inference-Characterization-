@@ -2,7 +2,8 @@
 firmware/esp32/build/
 firmware/esp32/managed_components/
 firmware/esp32/sdkconfig.old
-# STM32CubeIDE
+# STM32 (CubeMX CMake build dirs + CubeIDE)
+firmware/stm32/build/
 firmware/stm32/**/Debug/
 firmware/stm32/**/Release/
 *.launch

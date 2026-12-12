@@ -7,6 +7,10 @@ Usage:
 
 Stops at the line "# done" (printed by the firmware) or after --timeout seconds.
 Press the board's reset button after starting this script if the run already finished.
+
+Provenance: the header line records `git describe --always --dirty`. Logging refuses to start when tracked
+files have uncommitted changes, because then the commit would not describe the firmware that ran.
+Commit first (or pass --allow-dirty for a throw-away test; the header then says "-dirty").
 """
 import argparse
 import datetime
@@ -24,13 +28,22 @@ ap.add_argument("--out", required=True)
 ap.add_argument("--note", default="")
 ap.add_argument("--timeout", type=float, default=300.0)
 ap.add_argument("--reset-esp", action="store_true",
-                help="pulse RTS to reset an ESP32/ESP8266 dev board after opening the port")
+                help="pulse RTS to reset an ESP32 dev board after opening the port")
+ap.add_argument("--allow-dirty", action="store_true",
+                help="log even if tracked files have uncommitted changes (test runs only)")
 args = ap.parse_args()
 
+repo = pathlib.Path(__file__).resolve().parent.parent
 try:
-    commit = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], text=True).strip()
+    commit = subprocess.check_output(["git", "describe", "--always", "--dirty"], cwd=repo, text=True).strip()
+    # tracked changes in this project, except Claude Code's own settings (they never reach a board)
+    changed = subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no", "--",
+                                       ".", ":(exclude).claude"], cwd=repo, text=True).strip()
 except Exception:
-    commit = "unknown"
+    commit, changed = "unknown", ""
+if changed and not args.allow_dirty:
+    sys.exit("uncommitted changes in tracked files - commit first so the log names the code that ran:\n"
+             + changed)
 
 out = pathlib.Path(args.out)
 out.parent.mkdir(parents=True, exist_ok=True)

@@ -1,7 +1,7 @@
 {
   "env": {
     "ESPPORT": "/dev/ttyUSB0",
-    "TB_ESP8266_PORT": "/dev/ttyUSB1",
-    "TB_STM32_PORT": "/dev/ttyACM0"
+    "TB_STM32_PORT": "/dev/ttyACM0",
+    "TB_ARM_GCC_BIN": "/opt/st/stm32cubeide_1.16.1/plugins/com.st.stm32cube.ide.mcu.externaltools.gnu-tools-for-stm32.12.3.rel1.linux64_1.0.200.202406132123/tools/bin"
   }
 }

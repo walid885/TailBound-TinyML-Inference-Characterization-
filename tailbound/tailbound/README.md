@@ -1,21 +1,21 @@
 # TailBound
 ## How predictable is TinyML inference?
-### Tail latency of an int8 keyword-spotting CNN on Cortex-M4 and ESP32 under memory and wireless interference
+### Tail latency of an int8 keyword-spotting CNN on Cortex-M4 and ESP32 under interrupt and memory interference
 
 **Question.** Edge AI is usually reported as *average* latency. Real-time systems need a *bound*.
 How far does the worst case drift from the average on real microcontrollers, what causes it
-(memory hierarchy, interrupts, a shared radio stack), and which simple measures bring it back?
+(memory hierarchy, interrupts sharing the core), and which simple measures bring it back?
 
 ## Hardware
 | Board | Role | Core | Clock |
 |---|---|---|---|
 | STM32F4-Discovery (STM32F407VG) | inference target | Cortex-M4F, 1 MB flash, 192 KB RAM, ART flash accelerator | 168 MHz |
 | ESP32 | inference target | Xtensa LX6, 2 cores, integrated Wi-Fi | 240 MHz |
-| ESP8266 | interference source | soft-AP + UDP broadcast flood | 80 MHz |
 
 ## Model
 MLPerf Tiny keyword-spotting reference model (DS-CNN, int8), the same `.tflite` on both boards.
-STM32: X-CUBE-AI. ESP32: esp-tflite-micro (with ESP-NN kernels).
+Same runtime on both: TensorFlow Lite Micro. STM32: CMSIS-NN kernels (tflite-micro tree in `firmware/stm32/tflm/`).
+ESP32: esp-tflite-micro 1.4.4 with ESP-NN kernels.
 Correctness: each board's output on a fixed input is compared with the host TFLite output (`host/make_headers.py`).
 
 ## Method
@@ -23,14 +23,23 @@ Correctness: each board's output on a fixed input is compared with the host TFLi
 Cortex-M4, `esp_cpu_get_cycle_count()` on the ESP32). Results are printed only after measuring,
 so serial traffic is never inside a measured run.
 
+Both boards use the same set-up, defined once in `firmware/common/` (run counts, 64 KB arena, and the
+interference load): a **10 kHz timer interrupt that copies 256 bytes** (a stand-in for driver work),
+TIM2 on the STM32, a GPTimer on the ESP32. No external interference source is used. One boot runs all
+three configurations of a board; each log reports the interrupt rate actually observed and checks the
+output against the host reference after every configuration.
+
 | Tag | Configuration | Isolates the effect of |
 |---|---|---|
-| S1 | STM32, ART accelerator on, no interrupts | baseline |
-| S2 | STM32, ART accelerator off | flash wait states / memory hierarchy |
-| S3 | STM32, ART on + 10 kHz ISR (256 B copy) | interrupt interference |
-| E1 | ESP32, no Wi-Fi, inference on core 0 | baseline |
-| E2 | ESP32, ESP8266 UDP flood, inference on core 0 (shares core with Wi-Fi stack) | wireless/network interference |
-| E3 | ESP32, ESP8266 UDP flood, inference pinned to core 1 | core isolation as mitigation |
+| S1 | STM32, ART accelerator on, no timer interrupt | baseline |
+| S2 | STM32, ART on + 10 kHz ISR (256 B copy) | interrupt interference |
+| S3 | STM32, ART accelerator off, no timer interrupt | flash wait states / memory hierarchy |
+| E1 | ESP32, inference on core 1, no timer interrupt | baseline |
+| E2 | ESP32, + 10 kHz ISR (256 B copy) on core 1, the inference core | interrupt interference |
+| E3 | ESP32, the same ISR moved to core 0 | core isolation as mitigation |
+
+S1/E1 and S2/E2 are the same experiment on both boards; step 3 uses what each architecture offers
+(a flash cache to switch off on the STM32, a second core on the ESP32).
 
 ## Results
 <!-- paste host/results.md here, then the two figures -->
@@ -44,8 +53,7 @@ _TODO: table_
 - Disabling the ART accelerator raised mean latency by X% and max/mean from A to B: on MCUs, memory
   placement dominates both speed and predictability.
 - A 10 kHz interrupt load raised the p99 by X% while the mean moved only Y%: averages hide interference.
-- Sharing a core with the Wi-Fi stack raised the worst case by X%; pinning inference to the other core
-  brought max/mean from A back to B.
+- On the ESP32, moving the interrupt to the other core brought max/mean from A back to B.
 -->
 
 ## Why it matters beyond microcontrollers
@@ -54,18 +62,20 @@ whether larger models on edge SoCs and NPUs meet deadlines. Measuring the distri
 and isolating the causes is the first step to deadline-compliant edge inference.
 
 ## Limitations
-Measured worst case, not a proven WCET bound. One model, one input (inference time on these
-kernels does not depend on input values). No energy measurement yet (no power meter).
+Observed maximum, not a proven WCET bound. One model, one input (inference time on these
+kernels does not depend on input values). The interference is synthetic (a periodic timer ISR), not a
+real radio or DMA load; the OS/HAL tick interrupts (FreeRTOS 100 Hz on the ESP32, SysTick 1 kHz on the
+STM32) are present in every configuration. No energy measurement yet (no power meter).
 
 ## Next steps
-Energy per inference with a shunt/INA219, a sweep of the interference level (`FLOOD_DELAY_MS`),
+Energy per inference with a shunt/INA219, a sweep of the interference level (`BENCH_ISR_HZ`, `BENCH_ISR_COPY_BYTES`), real Wi-Fi traffic on the ESP32,
 model placement in CCM RAM vs flash on the STM32, and a schedulability check for a periodic
 sensor-processing task set.
 
 ## Reproduce
-1. `pip install tensorflow numpy matplotlib`
-2. `python host/make_headers.py host/kws_ref_model.tflite` → copy `model_data.h`, `input_data.h` into `firmware/esp32/main/` and the STM32 project
-3. STM32: see the header comment in `firmware/stm32/bench_stm32.c`
-4. ESP8266: flash `firmware/esp8266/flood/flood.ino`
-5. ESP32: set `BENCH_MODE` 1/2/3 in `firmware/esp32/main/main.cc`, `idf.py build flash monitor | tee ../../data/raw/esp32_E<n>.txt`
-6. `cd results && python ../host/analyze.py ../data/raw/*.txt --deadline-ms 50`
+1. `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`
+2. `.venv/bin/python host/make_headers.py host/kws_ref_model.tflite` → copy `model_data.h`, `input_data.h` into `firmware/esp32/main/` and `firmware/stm32/`
+3. ESP32 (ESP-IDF v5.2.2): `cd firmware/esp32 && idf.py build flash`, then
+   `.venv/bin/python host/log_serial.py --port /dev/ttyUSB0 --reset-esp --out data/raw/esp32_s1.txt` (one boot = E1, E2, E3)
+4. STM32: `firmware/stm32/README.md` (CubeMX settings, build, flash), then log the ST-LINK serial port the same way
+5. `.venv/bin/python host/analyze.py data/raw --out-dir results --deadline-ms 50`

@@ -21,11 +21,11 @@ import matplotlib.pyplot as plt
 CLOCK_HZ = {"S": 168e6, "E": 240e6}
 LABELS = {
     "S1": "STM32 baseline (ART on)",
-    "S2": "STM32 ART cache off",
-    "S3": "STM32 + 10 kHz ISR",
-    "E1": "ESP32 no Wi-Fi",
-    "E2": "ESP32 Wi-Fi flood, same core",
-    "E3": "ESP32 Wi-Fi flood, core 1",
+    "S2": "STM32 + 10 kHz ISR",
+    "S3": "STM32 ART cache off",
+    "E1": "ESP32 baseline (core 1)",
+    "E2": "ESP32 + 10 kHz ISR, same core",
+    "E3": "ESP32 + 10 kHz ISR, other core",
 }
 
 ap = argparse.ArgumentParser()
