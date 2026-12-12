@@ -1,0 +1,67 @@
+"""
+log_serial.py - capture a board's benchmark output into data/raw/ with a provenance header.
+
+Usage:
+    python host/log_serial.py --port COM5 --reset-esp --out data/raw/esp32_E1.txt --note "E1 no wifi core0"
+    python host/log_serial.py --port /dev/ttyUSB0 --baud 115200 --out data/raw/stm32.txt
+
+Stops at the line "# done" (printed by the firmware) or after --timeout seconds.
+Press the board's reset button after starting this script if the run already finished.
+"""
+import argparse
+import datetime
+import pathlib
+import subprocess
+import sys
+import time
+
+import serial  # pip install pyserial
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--port", required=True)
+ap.add_argument("--baud", type=int, default=115200)
+ap.add_argument("--out", required=True)
+ap.add_argument("--note", default="")
+ap.add_argument("--timeout", type=float, default=300.0)
+ap.add_argument("--reset-esp", action="store_true",
+                help="pulse RTS to reset an ESP32/ESP8266 dev board after opening the port")
+args = ap.parse_args()
+
+try:
+    commit = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], text=True).strip()
+except Exception:
+    commit = "unknown"
+
+out = pathlib.Path(args.out)
+out.parent.mkdir(parents=True, exist_ok=True)
+if out.exists():
+    sys.exit(f"{out} already exists - raw logs are never overwritten; pick a new name")
+
+n_samples = 0
+with serial.Serial(args.port, args.baud, timeout=1) as ser, open(out, "w", encoding="utf-8") as f:
+    f.write(f"# log_serial: {datetime.datetime.now().isoformat(timespec='seconds')} "
+            f"port={args.port} baud={args.baud} commit={commit} note={args.note}\n")
+    if args.reset_esp:                      # EN is wired to RTS on most ESP dev boards
+        ser.dtr = False
+        ser.rts = True
+        time.sleep(0.1)
+        ser.rts = False
+        ser.reset_input_buffer()
+    t0 = time.time()
+    print(f"logging {args.port} -> {out}" + ("" if args.reset_esp else "  (reset the board now if needed)"))
+    while time.time() - t0 < args.timeout:
+        line = ser.readline().decode("utf-8", errors="replace").strip()
+        if not line:
+            continue
+        f.write(line + "\n")
+        if line.startswith("#"):
+            print(line)
+        elif "," in line:
+            n_samples += 1
+            if n_samples % 250 == 0:
+                print(f"  {n_samples} samples")
+        if line.startswith("# done"):
+            break
+    else:
+        print("timeout reached before '# done'")
+print(f"saved {n_samples} samples to {out}")

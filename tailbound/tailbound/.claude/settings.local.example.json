@@ -1,0 +1,7 @@
+{
+  "env": {
+    "ESPPORT": "/dev/ttyUSB0",
+    "TB_ESP8266_PORT": "/dev/ttyUSB1",
+    "TB_STM32_PORT": "/dev/ttyACM0"
+  }
+}

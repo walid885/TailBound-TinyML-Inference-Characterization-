@@ -3,7 +3,8 @@ analyze.py - turn the serial logs into the results table and plots.
 
 Usage:
     pip install numpy matplotlib
-    python analyze.py stm32_log.txt esp32_E1.txt esp32_E2.txt esp32_E3.txt --deadline-ms 50
+    python host/analyze.py data/raw --out-dir results --deadline-ms 50   (a folder: every .txt inside)
+    python analyze.py stm32.txt esp32_E1.txt --deadline-ms 50   (or explicit files / globs)
 
 Each log holds lines "TAG,cycles" (lines starting with '#' are ignored).
 Tags starting with S are converted at 168 MHz, tags starting with E at 240 MHz.
@@ -11,6 +12,8 @@ Tags starting with S are converted at 168 MHz, tags starting with E at 240 MHz.
 Writes results.md (table) and latency_ecdf.png, latency_box.png.
 """
 import argparse
+import glob
+import os
 from collections import defaultdict
 import numpy as np
 import matplotlib.pyplot as plt
@@ -29,10 +32,20 @@ ap = argparse.ArgumentParser()
 ap.add_argument("logs", nargs="+")
 ap.add_argument("--deadline-ms", type=float, default=None,
                 help="deadline per inference, to count misses")
+ap.add_argument("--out-dir", default=".", help="where results.md and the plots are written")
 args = ap.parse_args()
+os.makedirs(args.out_dir, exist_ok=True)
+OUT = lambda name: os.path.join(args.out_dir, name)
+
+paths = []
+for a in args.logs:
+    if os.path.isdir(a):
+        paths += sorted(glob.glob(os.path.join(a, "*.txt")))
+    else:
+        paths += sorted(glob.glob(a)) or [a]
 
 data = defaultdict(list)
-for path in args.logs:
+for path in paths:
     with open(path, errors="ignore") as f:
         for line in f:
             line = line.strip()
@@ -67,7 +80,7 @@ for r in rows:
     if args.deadline_ms:
         cells.append(str(r[9]))
     md.append("| " + " | ".join(cells) + " |")
-open("results.md", "w").write("\n".join(md) + "\n")
+open(OUT("results.md"), "w").write("\n".join(md) + "\n")
 print("\n".join(md))
 
 # ECDF per board: shows the whole distribution, the tail is what matters
@@ -84,7 +97,7 @@ for ax, board in zip(axes, ["S", "E"]):
         ax.axvline(args.deadline_ms, ls="--", c="k", lw=1)
     ax.legend(fontsize=8)
 fig.tight_layout()
-fig.savefig("latency_ecdf.png", dpi=150)
+fig.savefig(OUT("latency_ecdf.png"), dpi=150)
 
 fig, ax = plt.subplots(figsize=(9, 4))
 tags = sorted(us)
@@ -94,5 +107,5 @@ ax.set_xticks(range(1, len(tags) + 1), [LABELS.get(k, k) for k in tags], rotatio
 ax.set_ylabel("latency (ms), whiskers = min/max")
 ax.grid(alpha=0.3, axis="y")
 fig.tight_layout()
-fig.savefig("latency_box.png", dpi=150)
+fig.savefig(OUT("latency_box.png"), dpi=150)
 print("wrote results.md, latency_ecdf.png, latency_box.png")

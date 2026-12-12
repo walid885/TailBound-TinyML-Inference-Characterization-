@@ -1,0 +1,108 @@
+{
+  "folders": [
+    {
+      "name": "root",
+      "path": "."
+    },
+    {
+      "name": "esp32",
+      "path": "firmware/esp32"
+    },
+    {
+      "name": "stm32",
+      "path": "firmware/stm32"
+    },
+    {
+      "name": "esp8266",
+      "path": "firmware/esp8266"
+    },
+    {
+      "name": "host",
+      "path": "host"
+    }
+  ],
+  "settings": {
+    "files.exclude": {
+      "**/build": true,
+      "**/managed_components": true
+    },
+    "python.defaultInterpreterPath": "${workspaceFolder:root}/.venv/bin/python",
+    "editor.formatOnSave": false
+  },
+  "extensions": {
+    "recommendations": [
+      "espressif.esp-idf-extension",
+      "stmicroelectronics.stm32-vscode-extension",
+      "ms-python.python",
+      "ms-vscode.vscode-serial-monitor"
+    ]
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "inputs": [
+      {
+        "id": "port",
+        "type": "promptString",
+        "description": "Serial port (e.g. COM5 or /dev/ttyUSB0)"
+      },
+      {
+        "id": "logname",
+        "type": "promptString",
+        "description": "Log file name in data/raw (e.g. esp32_E1_s1.txt)"
+      },
+      {
+        "id": "note",
+        "type": "promptString",
+        "description": "Setup note (e.g. E1 no wifi core0)"
+      },
+      {
+        "id": "fqbn",
+        "type": "pickString",
+        "description": "ESP8266 board",
+        "options": [
+          "esp8266:esp8266:nodemcuv2",
+          "esp8266:esp8266:d1_mini"
+        ],
+        "default": "esp8266:esp8266:nodemcuv2"
+      }
+    ],
+    "tasks": [
+      {
+        "label": "TailBound: make model headers",
+        "type": "shell",
+        "command": "${command:python.interpreterPath} host/make_headers.py host/kws_ref_model.tflite",
+        "options": {
+          "cwd": "${workspaceFolder:root}"
+        },
+        "problemMatcher": []
+      },
+      {
+        "label": "TailBound: log serial to data/raw",
+        "type": "shell",
+        "command": "${command:python.interpreterPath} host/log_serial.py --port ${input:port} --out data/raw/${input:logname} --note \"${input:note}\"",
+        "options": {
+          "cwd": "${workspaceFolder:root}"
+        },
+        "problemMatcher": []
+      },
+      {
+        "label": "TailBound: analyze",
+        "type": "shell",
+        "command": "${command:python.interpreterPath} host/analyze.py data/raw --out-dir results --deadline-ms 50",
+        "options": {
+          "cwd": "${workspaceFolder:root}"
+        },
+        "problemMatcher": []
+      },
+      {
+        "label": "ESP8266: compile + upload flood",
+        "type": "shell",
+        "command": "arduino-cli compile --fqbn ${input:fqbn} flood && arduino-cli upload -p ${input:port} --fqbn ${input:fqbn} flood",
+        "options": {
+          "cwd": "${workspaceFolder:esp8266}"
+        },
+        "problemMatcher": []
+      }
+    ]
+  }
+}

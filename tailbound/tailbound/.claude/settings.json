@@ -1,0 +1,37 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(.venv/bin/python host/*)",
+      "Bash(ls /dev/tty*)",
+      "Bash(idf.py build *)",
+      "Bash(idf.py size *)",
+      "Bash(idf.py flash *)",
+      "Bash(idf.py set-target *)",
+      "Bash(idf.py reconfigure *)",
+      "Bash(arduino-cli compile *)",
+      "Bash(arduino-cli upload *)",
+      "Bash(arduino-cli board list *)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git add *)"
+    ],
+    "ask": [
+      "Bash(git commit *)",
+      "Bash(pip install *)",
+      "Bash(idf.py fullclean *)",
+      "Bash(idf.py erase-flash *)",
+      "Bash(idf.py add-dependency *)",
+      "Bash(.venv/bin/pip install *)"
+    ],
+    "deny": [
+      "Bash(git push *)",
+      "Bash(rm -rf *)",
+      "Edit(/data/raw/**)",
+      "Write(/data/raw/**)",
+      "Edit(/firmware/stm32/**/*.ioc)",
+      "Write(/firmware/stm32/**/*.ioc)",
+      "Read(./.env)"
+    ]
+  }
+}
