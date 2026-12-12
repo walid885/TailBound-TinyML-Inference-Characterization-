@@ -1,0 +1,8 @@
+# Host tools for TailBound. Pin exact versions after install with: pip freeze > requirements.lock
+numpy
+matplotlib
+pyserial
+# TFLite interpreter: either the light LiteRT package (Linux/macOS) ...
+ai-edge-litert; sys_platform != "win32"
+# ... or full TensorFlow (Windows). Needs a Python version TensorFlow supports.
+tensorflow; sys_platform == "win32"

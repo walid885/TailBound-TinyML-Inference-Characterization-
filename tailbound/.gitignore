@@ -1,0 +1,14 @@
+# ESP-IDF
+firmware/esp32/build/
+firmware/esp32/managed_components/
+firmware/esp32/sdkconfig.old
+# STM32CubeIDE
+firmware/stm32/**/Debug/
+firmware/stm32/**/Release/
+*.launch
+# Python
+__pycache__/
+.venv/
+# OS
+.DS_Store
+Thumbs.db

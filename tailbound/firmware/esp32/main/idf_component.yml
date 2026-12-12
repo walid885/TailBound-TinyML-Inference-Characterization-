@@ -1,0 +1,3 @@
+dependencies:
+  espressif/esp-tflite-micro: "*"
+  idf: ">=5.1"
