@@ -2,7 +2,7 @@
 #pragma once
 #include <stdint.h>
 // input shape [1, 49, 10, 1], output shape [1, 12]
-// input: normal(zero_point=83, std=4), numpy seed 155; expected output from TFLite BUILTIN_REF kernels, model sha256 aeea436800704fce17b17292e4412630ad856e9d777c044c64ef748a880bd0ae
+// input: normal(zero_point=83, std=4), numpy seed 155; expected output from the TFLite Micro host interpreter, model sha256 aeea436800704fce17b17292e4412630ad856e9d777c044c64ef748a880bd0ae
 static const int8_t g_input[] = {
   85, 77, 81, 83, 90, 72, 86, 86, 87, 79, 81, 83, 77, 80, 85, 86,
   76, 82, 84, 85, 81, 88, 79, 81, 85, 92, 79, 77, 77, 80, 86, 79,
@@ -38,6 +38,6 @@ static const int8_t g_input[] = {
 };
 static const unsigned int g_input_len = 490;
 static const int8_t g_expected[] = {
-  -39, -123, -100, -126, -125, -127, -107, -51, -121, -127, -128, -104,
+  -38, -123, -100, -126, -125, -127, -110, -50, -121, -127, -128, -104,
 };
 static const unsigned int g_expected_len = 12;

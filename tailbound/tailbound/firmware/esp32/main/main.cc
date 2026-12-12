@@ -123,6 +123,16 @@ static bool output_matches_reference()
     return out->bytes == g_expected_len && memcmp(out->data.int8, g_expected, g_expected_len) == 0;
 }
 
+static void print_output()
+{
+    const TfLiteTensor *out = s_interp->output(0);
+    printf("# output:  ");
+    for (size_t i = 0; i < out->bytes; i++) printf(" %d", out->data.int8[i]);
+    printf("\n# expected:");
+    for (unsigned i = 0; i < g_expected_len; i++) printf(" %d", g_expected[i]);
+    printf("\n");
+}
+
 // Warm-up, then BENCH_N_RUNS timed inferences; only Invoke() is inside the timed region.
 // Prints the samples afterwards, so serial output never lands inside a measured run.
 static bool run_config(const char *tag, int isr_core)
@@ -201,6 +211,7 @@ static void bench_task(void *)
         vTaskDelete(nullptr);
     }
     printf("# output matches host reference: %s\n", output_matches_reference() ? "yes" : "NO");
+    print_output();
 
     bool ok = run_config("E1", -1);               // no interrupt
     ok &= run_config("E2", kInferCore);           // interrupt on the inference core

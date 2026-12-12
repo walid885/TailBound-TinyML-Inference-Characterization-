@@ -3,3 +3,6 @@ CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
 CONFIG_PM_ENABLE=n
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
 CONFIG_COMPILER_OPTIMIZATION_PERF=y
+# No task watchdog: the benchmark task keeps core 1 busy for seconds, and the watchdog's interrupt and
+# its log output would land inside measured runs. (The STM32 runs without a watchdog too.)
+CONFIG_ESP_TASK_WDT_INIT=n
