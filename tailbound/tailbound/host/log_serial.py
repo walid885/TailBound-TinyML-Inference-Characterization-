@@ -71,7 +71,7 @@ with serial.Serial(args.port, args.baud, timeout=1) as ser, open(out, "w", encod
         f.write(line + "\n")
         if line.startswith("#"):
             print(line)
-        elif re.fullmatch(r"[A-Z]\d+,\d+", line):   # a "TAG,cycles" sample (not boot ROM text)
+        elif re.fullmatch(r"[A-Z]\d+(r\d+)?,\d+", line):   # a "TAG,cycles" sample (not boot ROM text)
             n_samples += 1
             if n_samples % 250 == 0:
                 print(f"  {n_samples} samples")
