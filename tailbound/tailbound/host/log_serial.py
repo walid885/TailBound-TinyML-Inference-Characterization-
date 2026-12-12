@@ -8,7 +8,7 @@ Usage:
 Stops at the line "# done" (printed by the firmware) or after --timeout seconds.
 Press the board's reset button after starting this script if the run already finished.
 
-Provenance: the header line records `git describe --always --dirty`. Logging refuses to start when tracked
+Provenance: the header line records the commit (`-dirty` if this project's tracked files changed). Logging refuses to start when tracked
 files have uncommitted changes, because then the commit would not describe the firmware that ran.
 Commit first (or pass --allow-dirty for a throw-away test; the header then says "-dirty").
 """
@@ -35,10 +35,11 @@ args = ap.parse_args()
 
 repo = pathlib.Path(__file__).resolve().parent.parent
 try:
-    commit = subprocess.check_output(["git", "describe", "--always", "--dirty"], cwd=repo, text=True).strip()
+    commit = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=repo, text=True).strip()
     # tracked changes in this project, except Claude Code's own settings (they never reach a board)
     changed = subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no", "--",
                                        ".", ":(exclude).claude"], cwd=repo, text=True).strip()
+    commit += "-dirty" if changed else ""
 except Exception:
     commit, changed = "unknown", ""
 if changed and not args.allow_dirty:
