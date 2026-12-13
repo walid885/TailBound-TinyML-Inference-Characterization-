@@ -163,12 +163,13 @@ Latency ratio ESP32/STM32 at baseline: 0.359; cycles ratio: 0.513.
    most 0.09 % (ESP32) and 0.01 % (STM32). Interference showed up as a deterministic shift of the mean,
    not as rare outliers. Consequence: the STM32 misses the 50 ms budget in all 3000 runs of every
    configuration, and the ESP32 meets it in all of them: here, the deadline is decided by speed, not jitter.
-3. **A one-parameter response-time model fits the STM32 but not the ESP32.** Over the 1-20 kHz sweep,
+3. **The cost per interrupt is constant on the STM32 but not on the ESP32, and the measured bound misses at low rates on both.** Over the 1-20 kHz sweep,
    the STM32's implied cost per interrupt stays within 3.758-3.919 µs (line fit 3.745 µs, 629 cycles,
    R² = 0.9999); the ESP32's falls from 8.895 µs at 1 kHz to 5.946 µs at 20 kHz (line fit 5.812 µs,
    1395 cycles). On both boards the model bound falls below the observed maximum at the lowest rates
    (STM32 at 1 and 2 kHz, ESP32 at 1 kHz) because the fit has a fixed offset (0.028 ms and 0.069 ms) that
-   the model does not contain: a measured bound needs that term.
+   the model does not contain; it holds from 5 kHz upward on the STM32 and from 2 kHz upward on the ESP32.
+   A measured bound needs that offset term.
 
 **Cross-board.** On the same model and input, the ESP32 takes 0.359 times the STM32's latency and
 0.513 times its cycles: 0.495 vs 0.254 multiply-accumulates per cycle. This compares each platform as
