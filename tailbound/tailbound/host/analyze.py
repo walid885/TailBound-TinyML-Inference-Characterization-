@@ -327,7 +327,10 @@ for ax, board in zip(axes[0], boards):
         if lo - pad <= args.deadline_ms <= hi + pad:
             ax.axvline(args.deadline_ms, ls="--", c="k", lw=1)
         else:
-            title += f"\ndeadline {args.deadline_ms:g} ms is off-scale (observed max {hi:.3f} ms)"
+            if lo > args.deadline_ms:
+                title += f"\nevery run misses the {args.deadline_ms:g} ms deadline (observed min {lo:.3f} ms)"
+            else:
+                title += f"\nevery run meets the {args.deadline_ms:g} ms deadline (observed max {hi:.3f} ms)"
     ax.set_title(title, fontsize=10)
     ax.set_xlabel("inference latency (ms)")
     ax.set_ylabel("fraction of runs ≤ x")
