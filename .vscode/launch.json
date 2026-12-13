@@ -8,8 +8,8 @@
       "args": [],
       "stopAtEntry": false,
       "externalConsole": false,
-      "cwd": "/home/walid/Desktop/TailBound-TinyML-Inference-Characterization-/tailbound/firmware/stm32",
-      "program": "/home/walid/Desktop/TailBound-TinyML-Inference-Characterization-/tailbound/firmware/stm32/build/Debug/outDebug",
+      "cwd": "${workspaceFolder}/firmware/stm32",
+      "program": "${workspaceFolder}/firmware/stm32/build/Debug/outDebug",
       "MIMode": "gdb",
       "miDebuggerPath": "gdb",
       "setupCommands": [
